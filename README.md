@@ -4,9 +4,9 @@ Shows your FiestaBoard pages on a Divoom Pixoo 64 LED matrix over your local net
 
 **→ [Setup Guide](./docs/SETUP.md)**
 
-> **Beta.** This plugin needs FiestaBoard 10.0.0 or later with **Settings → Beta → Output
-> Plugins** turned on. Its device behaviour was measured on a real Pixoo 64 on 2026-10-04 and
-> 2026-10-05; two community reports are still unverified. See [Verify on your device](#verify-on-your-device).
+> **Stable setup:** FiestaBoard 10.3.3 bundles the Divoom Pixoo 64 output plugin, so no beta toggle or manual plugin install is needed. If you are using an older build that does not bundle the plugin, see [Older builds](./docs/SETUP.md#older-builds).
+>
+> For hardware test results and limits, see [Verify on your device](#verify-on-your-device).
 
 ## Overview
 
