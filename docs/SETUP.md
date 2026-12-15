@@ -13,52 +13,50 @@ lookup to find the device.
 **Prerequisites:**
 
 - A **Divoom Pixoo 64** set up with the Divoom app and connected to your Wi-Fi. The smaller Pixoo
-  16 and Pixoo 32 are not supported: they cannot fit FiestaBoard's minimum 3 × 15 grid.
-- **FiestaBoard 10.0.0 or later**, on the same network as the Pixoo.
+  16 and Pixoo 32 are not supported. The Pixoo-64 II has not been validated on stable FiestaBoard.
+- **FiestaBoard 10.3.3**, on the same network as the Pixoo. This stable release bundles the output plugin.
 - The Pixoo's **IP address**. **Find my Pixoo** in the board settings searches your network for
   it. If that finds nothing, look in the Divoom app under the device's settings, or in your
   router's list of connected devices. A fixed (reserved) address in your router stops it from
   changing.
 
-> Output plugins are a beta feature. The plugin's device behaviour was measured on a real Pixoo 64;
-> see [Verify on your device](../README.md#verify-on-your-device) for what was verified and what
-> is still to be confirmed.
+For hardware test results and limits, see [Verify on your device](../README.md#verify-on-your-device).
 
 ## Quick Setup
 
-1. **Enable** — In FiestaBoard, go to **Settings → Beta** and turn on **Output Plugins**. Then
-   install this plugin from its repository:
+1. In the setup wizard, pick **Divoom Pixoo 64**. If FiestaBoard is already set up, open
+   **Displays**, click **Add a display**, and pick **Divoom Pixoo 64**.
+2. Name the display. Use **Find my Pixoo** to look on your network, or enter the IP address manually.
+3. Click **Test connection**, then save.
+4. Assign a page to the display. The first page may take a moment while the Pixoo switches away
+   from its clock. Choose **Text size** in the display settings to switch between Large and Small.
 
-   ```bash
-   curl -X POST http://localhost:4420/api/plugins/install \
-     -H "Content-Type: application/json" \
-     -d '{"repository": "https://github.com/Fiestaboard/fiestaboard-output--divoom-pixoo"}'
-   ```
+## Older builds
 
-2. **Configure** — Create a board driven by the Pixoo, with its IP address as `host`. In the
-   board settings, **Find my Pixoo** fills it in; you can always type it instead. Through the
-   API, the address below is an example; use your Pixoo's. `brightness` is optional.
+If you are on an older FiestaBoard 10.x build that offers output plugins as a beta feature but
+does not bundle this plugin, enable **Settings → Beta → Output Plugins** and install the plugin.
+This example uses a local FiestaBoard instance on port 4420:
 
-   ```bash
-   curl -X POST http://localhost:4420/api/outputs/divoom_pixoo/boards \
-     -H "Content-Type: application/json" \
-     -d '{
-           "name": "Pixoo",
-           "device_model": "divoom_pixoo64",
-           "output_config": {"host": "192.168.1.50", "brightness": 60}
-         }'
-   ```
+```bash
+curl -X POST http://localhost:4420/api/plugins/install \
+  -H "Content-Type: application/json" \
+  -d '{"repository": "https://github.com/Fiestaboard/fiestaboard-output--divoom-pixoo"}'
+```
 
-   FiestaBoard answers with the new board, sized 8 rows × 10 columns (text size Large). Add
-   `"font": "3x5"` to `output_config` for Small, 10 rows × 16 columns; see [Text size](#text-size).
+Skip these manual steps on stable 10.3.3. On the older build, you can add the display in the UI or use its board-creation API. Replace the example IP with your device address.
 
-3. **Template** — Assign pages to the new board as you would for any board. At Small, pages written for a
-   Vestaboard Note (3 × 15) fit as they are; anything wider than the board's columns (10 at Large,
-   16 at Small) or taller than its rows (8 or 10) is cut off.
+```bash
+curl -X POST http://localhost:4420/api/outputs/divoom_pixoo/boards \
+  -H "Content-Type: application/json" \
+  -d '{
+        "name": "Pixoo",
+        "device_model": "divoom_pixoo64",
+        "output_config": {"host": "192.168.1.50", "brightness": 60}
+      }'
+```
 
-4. **View** — Send a page to the board. The Pixoo shows it in about half a second. The first page
-   may take about a second, while the Pixoo switches away from its clock face. Page changes play
-   the board's transition (a flip by default), then settle on the new page.
+FiestaBoard answers with the new board, sized 8 rows × 10 columns (text size Large). Add
+`"font": "3x5"` to `output_config` for Small, 10 rows × 16 columns; see [Text size](#text-size).
 
 ## What it shows
 
