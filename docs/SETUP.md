@@ -133,6 +133,8 @@ no authentication.
 - Make sure the Pixoo is on and on the same network as the device you opened FiestaBoard on.
 - Enter your network, for example `192.168.1.0/24`, and search again. FiestaBoard in Docker
   sees a container network of its own, so it cannot always tell which network to search.
+  A home network numbered outside the private ranges (not `192.168.x.x`, `10.x.x.x` or
+  `172.16–31.x.x`) is never searched on its own: type it, as a /24 or smaller.
 - If `FIESTABOARD_OUTPUTS_ALLOW_HOSTS` is set (development setups set it), only the hosts it
   lists are asked: set it empty to search.
 - **Ask Divoom's servers which Pixoos are on your network** is the opt-in fallback. It sends

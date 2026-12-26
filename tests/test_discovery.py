@@ -122,7 +122,7 @@ def test_a_hostname_hint_is_resolved(monkeypatch):
     assert candidate_subnets(hint_host="fiestaboard.local") == nets("192.168.7.0/24")
 
 
-@pytest.mark.parametrize("subnet", ["10.0.0.0/8", "8.8.8.0/24", "192.168.1.0/33", "nonsense"])
+@pytest.mark.parametrize("subnet", ["10.0.0.0/8", "8.8.8.0/23", "192.168.1.0/33", "nonsense"])
 def test_a_subnet_that_is_too_big_public_or_malformed_is_refused(subnet):
     with pytest.raises(ValueError):
         candidate_subnets(subnet=subnet)
@@ -347,3 +347,72 @@ def test_the_cloud_lookup_reports_an_unreachable_service():
     plugin.http.use_transport(transport)
     outcome = plugin.action_cloud_lookup({})
     assert outcome.status == "error"
+
+
+# --- reported scenarios (#2668, #2339) ----------------------------------------------------------
+
+
+def test_a_typed_lan_outside_the_private_ranges_is_searched_when_it_is_a_24_or_smaller():
+    # #2668: a home LAN numbered 35.35.35.0/24 is a real LAN even though it is
+    # not RFC 1918. The user typed it, so it is searched.
+    assert candidate_subnets(subnet="35.35.35.0/24", local_ip="172.18.0.5") == nets("35.35.35.0/24")
+    assert candidate_subnets(subnet="35.35.35.50") == nets("35.35.35.50/32")
+
+
+def test_find_my_pixoo_searches_a_typed_lan_outside_the_private_ranges(monkeypatch):
+    import plugins.divoom_pixoo as pixoo
+
+    swept: list[list[tuple[str, int]]] = []
+    monkeypatch.setattr(pixoo, "sweep", lambda http, targets, **kw: swept.append(targets) or [])
+    outcome = build({}).action_find_pixoo({"subnet": "35.35.35.0/24"})
+    assert outcome.status == "warning"
+    assert "35.35.35.0/24" in outcome.message
+    assert len(swept[0]) == 254
+
+
+@pytest.mark.parametrize("subnet", ["35.35.34.0/23", "35.35.0.0/22"])
+def test_a_typed_network_outside_the_private_ranges_larger_than_a_24_is_refused(subnet):
+    with pytest.raises(ValueError, match="/24"):
+        candidate_subnets(subnet=subnet)
+
+
+@pytest.mark.parametrize("subnet", ["224.0.0.0/24", "239.1.2.0/24"])
+def test_a_multicast_network_is_refused(subnet):
+    with pytest.raises(ValueError):
+        candidate_subnets(subnet=subnet)
+
+
+def test_a_hint_outside_the_private_ranges_is_still_never_searched_on_its_own():
+    # Only a network the user typed may be outside the private ranges.
+    assert candidate_subnets(hint_host="35.35.35.20", local_ip="35.35.35.21") == []
+
+
+def test_find_my_pixoo_finds_a_named_pixoo_that_takes_over_a_second_to_answer(devices):
+    # #2339: the device answered Postman and the manual connection test, but
+    # "Find my Pixoo" on its /32 found nothing. A Pixoo 64 often takes more
+    # than a second to answer Channel/GetAllConf; the sweep gave it 0.8 s.
+    slow = devices("ok")
+    slow.on_command = lambda command, index: time.sleep(1.2)
+    host, port = target(slow)
+    plugin = build({})
+    plugin.DISCOVERY_PORT = port  # the production per-host timeout, unchanged
+    outcome = plugin.action_find_pixoo({"subnet": f"{host}/32"})
+    assert outcome.status == "ok", outcome.message
+    assert [d["ip"] for d in outcome.devices] == [host]
+
+
+def test_a_sweep_gives_up_on_silent_hosts_fast_but_waits_for_one_that_answered_the_connection():
+    seen: list = []
+
+    class Recorder:
+        def post(self, url, **kwargs):
+            seen.append(kwargs["timeout"])
+            raise requests.ConnectTimeout()
+
+    from plugins.divoom_pixoo import CONNECT_TIMEOUT_S, DISCOVERY_PER_HOST_S, READ_TIMEOUT_S
+
+    sweep(Recorder(), [(f"192.168.1.{i}", 80) for i in range(1, 255)], total_s=5.0)
+    assert set(seen) == {(DISCOVERY_PER_HOST_S, READ_TIMEOUT_S)}
+    seen.clear()
+    sweep(Recorder(), [("192.168.1.50", 80)], total_s=5.0)
+    assert seen == [(CONNECT_TIMEOUT_S, READ_TIMEOUT_S)]
