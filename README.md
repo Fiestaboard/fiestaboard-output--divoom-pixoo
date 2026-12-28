@@ -76,14 +76,18 @@ No setting is secret: the Pixoo's local API has no authentication.
 
 **Find my Pixoo** (the search button next to the address field) looks for a Pixoo 64 on your
 local network. It asks every address of a /24 network for the Pixoo's configuration
-(`POST /post` `Channel/GetAllConf` on port 80), at most 64 at a time with 0.8 s per address and
-10 s in all, and lists what answers like a Pixoo. Nothing outside your network is contacted.
+(`POST /post` `Channel/GetAllConf` on port 80), at most 64 at a time, and lists what answers
+like a Pixoo. Each address gets 0.8 s to accept the connection, then 5 s to answer (a Pixoo 64
+often takes more than a second); a search of 4 addresses or fewer gets 3 s to connect, like
+**Test connection**. The whole search stops after 10 s. Nothing outside your network is contacted.
 
 It searches, in order:
 
-1. a network you type, for example `192.168.1.0/24` (a /22 at most, private addresses only);
-2. the network of the address you opened FiestaBoard at, when the settings screen passes it;
-3. the network FiestaBoard itself is on. In Docker's default bridge mode that is a container
+1. a network you type, for example `192.168.1.0/24` (a /22 at most; a network outside the
+   private ranges, which some home LANs use, a /24 at most; never multicast);
+2. the network of the address you opened FiestaBoard at, when the settings screen passes it
+   and it is private;
+3. the network FiestaBoard itself is on, when it is private. In Docker's default bridge mode that is a container
    network, so the first two matter.
 
 If nothing is found, type the address yourself: it is in the Divoom app under the device's

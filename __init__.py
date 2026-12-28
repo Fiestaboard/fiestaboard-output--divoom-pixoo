@@ -206,6 +206,13 @@ DISCOVERY_TOTAL_S = 10.0
 DISCOVERY_CONCURRENCY = 64
 #: The largest network a sweep accepts (a /22 is 1022 hosts).
 DISCOVERY_MAX_PREFIX = 22
+#: The largest typed network outside the private ranges a sweep accepts.
+#: Some home LANs are numbered from public space (#2668); a /24 is one LAN,
+#: anything larger starts to look like a scan of someone else's network.
+DISCOVERY_MAX_PUBLIC_PREFIX = 24
+#: A sweep of this many targets or fewer is the user naming the device: each
+#: gets the manual connection test's connect timeout, not the sweep's.
+DISCOVERY_FEW_TARGETS = 4
 #: Divoom's LAN-lookup endpoint (opt-in: the request goes to Divoom's cloud).
 DIVOOM_LAN_LOOKUP_URL = "https://app.divoom-gz.com/Device/ReturnSameLANDevice"
 #: Keys of the Pixoo's Channel/GetAllConf reply; any one marks the device.
@@ -256,14 +263,23 @@ def candidate_subnets(
     a Pixoo is never on a container network, so sweeping it only costs time.
     With nothing else to go on it is still searched.
 
+    A *subnet* the user typed may lie outside the private ranges (some home
+    LANs are numbered from public space), but then only up to a /24; the
+    browser's and FiestaBoard's own addresses are searched only when private.
+
     Raises:
-        ValueError: *subnet* is malformed, not private, or larger than a /22.
+        ValueError: *subnet* is malformed, multicast, larger than a /22, or
+            outside the private ranges and larger than a /24.
     """
     found: list[ipaddress.IPv4Network] = []
     if subnet:
         network = ipaddress.IPv4Network(subnet.strip(), strict=False)
-        if not network.is_private:
-            raise ValueError(f"{network} is not a private network")
+        if network.is_multicast:
+            raise ValueError(f"{network} is a multicast network")
+        if not network.is_private and network.prefixlen < DISCOVERY_MAX_PUBLIC_PREFIX:
+            raise ValueError(
+                f"{network} is not a private network; search it as a /{DISCOVERY_MAX_PUBLIC_PREFIX} or smaller"
+            )
         if network.prefixlen < DISCOVERY_MAX_PREFIX:
             raise ValueError(f"{network} is too large to search; use a /{DISCOVERY_MAX_PREFIX} or smaller")
         found.append(network)
@@ -299,10 +315,10 @@ def normalise_mac(raw: Any) -> str | None:
     return text if len(text) == 12 else None
 
 
-def _probe(http: OutputHttp, ip: str, port: int, per_host_s: float) -> bool:
+def _probe(http: OutputHttp, ip: str, port: int, connect_s: float, read_s: float) -> bool:
     try:
         response = http.post(
-            f"http://{ip}:{port}/post", json={"Command": "Channel/GetAllConf"}, timeout=(per_host_s, per_host_s)
+            f"http://{ip}:{port}/post", json={"Command": "Channel/GetAllConf"}, timeout=(connect_s, read_s)
         )
         return response.status_code == 200 and is_pixoo_reply(response.json())
     except Exception:  # unreachable, fenced, not JSON: not a Pixoo
@@ -320,12 +336,22 @@ def sweep(
     """Ask every ``(ip, port)`` in *targets* for its config, at most
     *concurrency* at once; the Pixoos that answered by *total_s*, in target order.
 
+    A host gets *per_host_s* to accept the connection (an empty address
+    never does, so the sweep moves on fast), then the manual connection
+    test's :data:`READ_TIMEOUT_S` to answer: a Pixoo 64 often takes more than
+    a second to answer ``Channel/GetAllConf`` (#2339). A sweep of
+    :data:`DISCOVERY_FEW_TARGETS` or fewer is the user naming the device, so
+    each also gets :data:`CONNECT_TIMEOUT_S` to connect.
+
     Goes through *http*, so ``FIESTABOARD_OUTPUTS_ALLOW_HOSTS`` applies: with
     it set, only listed hosts are asked.
     """
     deadline = time.monotonic() + total_s
     pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="pixoo-sweep")
-    futures = {pool.submit(_probe, http, ip, port, per_host_s): i for i, (ip, port) in enumerate(targets)}
+    connect_s = per_host_s if len(targets) > DISCOVERY_FEW_TARGETS else max(per_host_s, CONNECT_TIMEOUT_S)
+    futures = {
+        pool.submit(_probe, http, ip, port, connect_s, READ_TIMEOUT_S): i for i, (ip, port) in enumerate(targets)
+    }
     hits: dict[int, dict[str, Any]] = {}
     pending = set(futures)
     while pending:

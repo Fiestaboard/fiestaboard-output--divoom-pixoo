@@ -70,7 +70,7 @@ def test_the_mac_setting_is_optional_and_filled_by_the_cloud_lookup():
 
 
 def test_the_version_is_bumped_for_overwrite_detection():
-    assert MANIFEST.version == "0.7.0"
+    assert MANIFEST.version == "0.7.1"
 
 
 def test_fade_style_defaults_to_through_black():
